@@ -139,3 +139,9 @@ docker compose up -d
 | `n8n_storage` | Données n8n (`/home/node/.n8n`) |
 | `sandbox-tls` | Certificats mTLS de la sandbox |
 | `sandbox_runner_data` | Données Docker du runner de sandbox |
+
+## Workflows
+
+- Catalogue des workflows versionnés : [`workflows/README.md`](workflows/README.md)
+- Déploiement local & CI/CD par dossier (`scripts/n8n_deploy.py`) : [`scripts/README.md`](scripts/README.md)
+- **Veille & Prospection Freelance Data Engineering** : [`workflows/data-engineering-prospecting/README.md`](workflows/data-engineering-prospecting/README.md)

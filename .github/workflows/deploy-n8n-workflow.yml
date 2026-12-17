@@ -1,0 +1,117 @@
+name: Deploy n8n Workflow
+
+on:
+  pull_request:
+    paths:
+      - "workflows/**"
+      - "environments/**"
+      - "scripts/**"
+      - "tests/**"
+      - ".github/workflows/deploy-n8n-workflow.yml"
+  workflow_dispatch:
+    inputs:
+      workflow:
+        description: "Workflow folder name under workflows/ (e.g. data-engineering-prospecting)"
+        required: true
+        default: "data-engineering-prospecting"
+        type: string
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - prod
+      dry_run:
+        description: "Preview diff without applying changes to n8n"
+        required: true
+        default: true
+        type: boolean
+      activation:
+        description: "Workflow active state override after deploy"
+        required: true
+        default: "from-config"
+        type: choice
+        options:
+          - from-config
+          - activate
+          - deactivate
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Python CLI unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run workflow JS unit tests
+        run: node --test tests/validate-workflow.mjs
+
+      - name: Validate all workflow folders
+        run: |
+          for cfg in workflows/*/config.json; do
+            wf="$(basename "$(dirname "$cfg")")"
+            echo "Validating $wf..."
+            python3 scripts/n8n_deploy.py validate "$wf"
+          done
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate target workflow for ${{ inputs.environment }}
+        env:
+          N8N_URL: ${{ vars.N8N_URL }}
+          N8N_CRED_GOOGLE_SA_ID: ${{ secrets.N8N_CRED_GOOGLE_SA_ID }}
+          N8N_CRED_OPENROUTER_ID: ${{ secrets.N8N_CRED_OPENROUTER_ID }}
+          DATA_ENG_GOOGLE_SHEET_ID: ${{ secrets.DATA_ENG_GOOGLE_SHEET_ID }}
+          DATA_ENG_ALERT_WEBHOOK_URL: ${{ secrets.DATA_ENG_ALERT_WEBHOOK_URL }}
+        run: |
+          python3 scripts/n8n_deploy.py validate "${{ inputs.workflow }}" --env "${{ inputs.environment }}"
+
+      - name: Deploy workflow ${{ inputs.workflow }} to ${{ inputs.environment }}
+        env:
+          N8N_URL: ${{ vars.N8N_URL }}
+          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
+          N8N_CRED_GOOGLE_SA_ID: ${{ secrets.N8N_CRED_GOOGLE_SA_ID }}
+          N8N_CRED_OPENROUTER_ID: ${{ secrets.N8N_CRED_OPENROUTER_ID }}
+          DATA_ENG_GOOGLE_SHEET_ID: ${{ secrets.DATA_ENG_GOOGLE_SHEET_ID }}
+          DATA_ENG_ALERT_WEBHOOK_URL: ${{ secrets.DATA_ENG_ALERT_WEBHOOK_URL }}
+        run: |
+          args=(deploy "${{ inputs.workflow }}" --env "${{ inputs.environment }}")
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          if [ "${{ inputs.activation }}" = "activate" ]; then
+            args+=(--activate)
+          elif [ "${{ inputs.activation }}" = "deactivate" ]; then
+            args+=(--deactivate)
+          fi
+          python3 scripts/n8n_deploy.py "${args[@]}"

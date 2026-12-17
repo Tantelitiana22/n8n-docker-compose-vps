@@ -1,0 +1,9 @@
+{
+  "name": "dev",
+  "description": "Development / Staging n8n instance",
+  "base_url": "",
+  "base_url_env": "N8N_URL",
+  "api_key_env": "N8N_API_KEY",
+  "default_active": false,
+  "timeout_seconds": 30
+}

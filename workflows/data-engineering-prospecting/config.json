@@ -1,0 +1,46 @@
+{
+  "name": "data-engineering-prospecting",
+  "description": "Veille & Prospection Freelance Data Engineering (SearXNG + OpenRouter + Google Sheets)",
+  "workflow_file": "workflow.json",
+  "tags": [
+    "data-engineering",
+    "prospection",
+    "freelance"
+  ],
+  "credentials": {
+    "REPLACE_WITH_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_ID": {
+      "env": "N8N_CRED_GOOGLE_SA_ID",
+      "required": false,
+      "description": "ID du credential Google Service Account (googleApi) dans n8n"
+    },
+    "REPLACE_WITH_OPENROUTER_CREDENTIAL_ID": {
+      "env": "N8N_CRED_OPENROUTER_ID",
+      "required": false,
+      "description": "ID du credential OpenRouter dans n8n"
+    }
+  },
+  "variables": {
+    "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID": {
+      "env": "DATA_ENG_GOOGLE_SHEET_ID",
+      "required": false,
+      "description": "ID de la Google Sheet cible (onglets Opportunités et Contacts)"
+    },
+    "REPLACE_WITH_SLACK_OR_DISCORD_WEBHOOK_URL": {
+      "env": "DATA_ENG_ALERT_WEBHOOK_URL",
+      "required": false,
+      "description": "Webhook Slack/Discord optionnel pour les alertes"
+    }
+  },
+  "environments": {
+    "local": {
+      "active": false,
+      "workflow_id": "64nVV2Ei2KUZ79Vk"
+    },
+    "dev": {
+      "active": false
+    },
+    "prod": {
+      "active": true
+    }
+  }
+}

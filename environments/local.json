@@ -1,0 +1,9 @@
+{
+  "name": "local",
+  "description": "Local Docker n8n instance",
+  "base_url": "http://localhost:5678",
+  "base_url_env": "N8N_LOCAL_URL",
+  "api_key_env": "N8N_API_KEY",
+  "default_active": false,
+  "timeout_seconds": 30
+}

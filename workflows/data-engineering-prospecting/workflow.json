@@ -1,0 +1,1493 @@
+{
+  "name": "Veille & Prospection Freelance Data Engineering",
+  "nodes": [
+    {
+      "id": "sticky-zone-1",
+      "name": "Note Zone 1 - Trigger & Config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -140
+      ],
+      "parameters": {
+        "content": "## 1. Déclenchement & Configuration\n- **Schedule Trigger** : tous les jours à **08h00** (`Europe/Paris`).\n- **Config & Queries** : éditez ici `google_sheet_id`, `openrouter_model`, `min_score_pertinence` et les requêtes SearXNG/RSS.",
+        "height": 520,
+        "width": 680,
+        "color": 4
+      }
+    },
+    {
+      "id": "sticky-zone-2",
+      "name": "Note Zone 2 - Collecte Multi-Sources",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -340
+      ],
+      "parameters": {
+        "content": "## 2. Collecte Modulaire (SearXNG + RSS + Webhook)\n- **Branche A** : Missions publiées FR/EN (Free-Work, Malt, Comet, Remote EU).\n- **Branche B** : Signaux hors marché (WTTJ, ATS, migrations Databricks/Fabric/GCP).\n- **Branche C** : Flux RSS Google News.\n- **Branche D (optionnelle)** : Activez le **Webhook** et reliez-le à `Normalize & Prefilter` pour brancher Apify / Tavily / scraper.",
+        "height": 1120,
+        "width": 960,
+        "color": 6
+      }
+    },
+    {
+      "id": "sticky-zone-3",
+      "name": "Note Zone 3 - Normalisation & Dédoublonnage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1500,
+        -140
+      ],
+      "parameters": {
+        "content": "## 3. Normalisation & Pré-Dédoublonnage avant IA\n- Canonisation URL + hash SHA-256 (`id_opportunite`).\n- Lecture unique de l'onglet Google Sheets `Opportunités`.\n- **Zéro token OpenRouter consommé** sur les URLs déjà enregistrées.",
+        "height": 760,
+        "width": 960,
+        "color": 5
+      }
+    },
+    {
+      "id": "sticky-zone-4",
+      "name": "Note Zone 4 - Qualification IA OpenRouter",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2520,
+        -140
+      ],
+      "parameters": {
+        "content": "## 4. Qualification & Scoring IA (OpenRouter JSON Schema)\n- Configurez le credential **Header Auth** (`Authorization: Bearer sk-or-...`).\n- Lots de 5 opportunités avec `response_format: json_schema` strict.\n- Règles anti-hallucination + filtre `score_pertinence >= 6`.",
+        "height": 520,
+        "width": 780,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky-zone-5",
+      "name": "Note Zone 5 - Contacts & Google Sheets",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        -240
+      ],
+      "parameters": {
+        "content": "## 5. Enrichissement Contacts & Dashboard Google Sheets\n- Mini-passe SearXNG publique sur l'entreprise + affinage OpenRouter.\n- **Extensible** : remplacez/complétez par Apollo, Dropcontact ou Hunter.\n- Écriture via **Service Account** (`n8n-andrianarivo@aurora-terratalk-project.iam.gserviceaccount.com`) en mode **Append** dans `Opportunités` (statut `\"À prospecter\"`) et `Contacts` (statut `\"À contacter\"`).\n- Partagez la Google Sheet ou son dossier Drive en **Éditeur** avec ce Service Account.",
+        "height": 920,
+        "width": 1780,
+        "color": 2
+      }
+    },
+    {
+      "id": "sticky-zone-6",
+      "name": "Note Zone 6 - Résumé & Alertes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4520,
+        740
+      ],
+      "parameters": {
+        "content": "## 6. Résumé Quotidien & Gestion d'Erreurs\n- Les nœuds HTTP Slack/Discord sont **désactivés par défaut**.\n- Renseignez `alert_webhook_url` dans `Config & Queries` (et `Format Error Alert`), puis activez les nœuds pour recevoir les notifications.",
+        "height": 560,
+        "width": 960,
+        "color": 7
+      }
+    },
+    {
+      "id": "node-schedule-trigger",
+      "name": "Schedule Trigger (08h00)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -200,
+        60
+      ],
+      "notes": "Exécution quotidienne automatique à 08h00 (Europe/Paris).",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-manual-trigger",
+      "name": "Manual Trigger (Test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        240
+      ],
+      "notes": "Permet de tester le workflow à la demande depuis l'éditeur n8n.",
+      "parameters": {}
+    },
+    {
+      "id": "node-config-queries",
+      "name": "Config & Queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        140
+      ],
+      "notes": "Configuration centralisée : Google Sheet ID, modèle OpenRouter, seuils, mots-clés stack et requêtes SearXNG/RSS.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// =============================================================================\n// CONFIGURATION CENTRALISÉE DU WORKFLOW DE VEILLE & PROSPECTION DATA ENGINEERING\n// Adaptez ici vos paramètres sans modifier les nœuds en aval.\n// =============================================================================\n\nconst now = new Date();\nconst dateDetection = now.toISOString().slice(0, 10);\n\nconst config = {\n  date_detection: dateDetection,\n  // Services internes Docker (docker-compose.yml)\n  searxng_url: 'http://searxng:8080/search',\n  searxng_health_url: 'http://searxng:8080/config',\n\n  // Modèle OpenRouter (nécessite le credential Header Auth \"OpenRouter API Key\")\n  openrouter_model: 'google/gemini-2.5-flash',\n  openrouter_contact_model: 'google/gemini-2.5-flash',\n\n  // Seuils de filtrage & lots LLM\n  min_score_pertinence: 6,\n  max_candidates_per_run: 30,\n  llm_batch_size: 5,\n  contact_enrichment_enabled: true,\n\n  // Tableau de bord Google Sheets (à remplacer par l'ID de votre feuille)\n  google_sheet_id: 'REPLACE_WITH_YOUR_GOOGLE_SHEET_ID',\n\n  // Webhook Slack / Discord optionnel (pour les nœuds Send Daily Summary / Send Error Alert)\n  alert_webhook_url: 'REPLACE_WITH_SLACK_OR_DISCORD_WEBHOOK_URL',\n\n  // Stack technique cible (recherche, scoring et tags)\n  stack_keywords: [\n    'azure',\n    'data factory',\n    'synapse',\n    'fabric',\n    'microsoft fabric',\n    'adls',\n    'gcp',\n    'bigquery',\n    'dataflow',\n    'cloud composer',\n    'composer',\n    'gcs',\n    'databricks',\n    'unity catalog',\n    'apache spark',\n    'pyspark',\n    'spark',\n    'delta lake',\n    'iceberg',\n    'apache iceberg',\n    'dbt',\n    'airflow',\n    'apache airflow',\n    'dagster',\n    'terraform',\n    'gitlab ci',\n    'github actions',\n    'docker',\n    'ci/cd',\n    'cicd',\n    'python',\n    'sql',\n    'dataops',\n    'lakehouse',\n    'data engineering',\n    'data engineer',\n    'analytics engineer',\n    'data platform',\n    'plateforme data',\n    'gouvernance',\n    'data governance',\n    'qualité des données',\n    'data quality',\n    'migration data',\n    'modernisation data',\n    'architecture data',\n    'cadrage data',\n  ],\n\n  // Requêtes SearXNG — Catégorie 1 : Missions publiées (FR + EN)\n  searxng_mission_queries: [\n    {\n      label: 'FR_FreeWork_Databricks_Spark',\n      q: 'site:free-work.com (\"Data Engineer\" OR \"Architecte Data\") (\"Databricks\" OR \"PySpark\" OR \"Unity Catalog\" OR \"dbt\") freelance',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'FR_FreeWork_Azure_GCP_Terraform',\n      q: 'site:free-work.com \"Data Engineer\" (\"Azure\" OR \"Fabric\" OR \"Synapse\" OR \"BigQuery\" OR \"GCP\") (\"Terraform\" OR \"Airflow\" OR \"GitLab\")',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'FR_Plateformes_Freelance_Data',\n      q: '(site:malt.fr OR site:comet.co OR site:collective.work OR site:freelance-info.fr) (\"Data Engineer\" OR \"DataOps\") (\"Databricks\" OR \"dbt\" OR \"Airflow\" OR \"BigQuery\" OR \"Azure\")',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'FR_Appels_Offres_Renfort_Data',\n      q: '(\"mission freelance\" OR \"appel d\\'offres\" OR \"renfort freelance\") \"Data Engineer\" (\"Databricks\" OR \"dbt\" OR \"Terraform\" OR \"GCP\" OR \"Azure\")',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'EN_EU_Remote_Freelance_Lakehouse',\n      q: '(\"freelance\" OR \"contract\") \"Data Engineer\" (\"Databricks\" OR \"Unity Catalog\" OR \"Delta Lake\" OR \"Iceberg\" OR \"PySpark\") (\"Europe\" OR \"Remote\")',\n      language: 'en',\n      time_range: 'week',\n    },\n    {\n      label: 'EN_EU_Remote_Contract_ModernStack',\n      q: '(\"contract\" OR \"freelance\") (\"Data Engineer\" OR \"Analytics Engineer\") (\"dbt\" OR \"Dagster\" OR \"Airflow\" OR \"Terraform\" OR \"BigQuery\" OR \"Microsoft Fabric\") (\"EU\" OR \"EMEA\" OR \"Remote\")',\n      language: 'en',\n      time_range: 'week',\n    },\n  ],\n\n  // Requêtes SearXNG — Catégorie 2 : Signaux hors marché (FR + EN)\n  searxng_offmarket_queries: [\n    {\n      label: 'FR_WTTJ_Recrutements_Data_Stack',\n      q: 'site:welcometothejungle.com (\"Data Engineer\" OR \"Lead Data Engineer\" OR \"Analytics Engineer\") (\"Databricks\" OR \"dbt\" OR \"BigQuery\" OR \"Azure\" OR \"Terraform\")',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'FR_Migrations_Lakehouse_DataPlatform',\n      q: '(\"migration\" OR \"refonte\" OR \"modernisation\") (\"plateforme data\" OR \"lakehouse\" OR \"Databricks\" OR \"Microsoft Fabric\" OR \"BigQuery\" OR \"Unity Catalog\") France',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'FR_DataOps_CI_CD_Gouvernance',\n      q: '(\"DataOps\" OR \"gouvernance des données\" OR \"qualité des données\") (\"dbt\" OR \"Terraform\" OR \"GitLab CI\" OR \"Unity Catalog\") (\"recrute\" OR \"projet\" OR \"équipe data\")',\n      language: 'fr',\n      time_range: 'week',\n    },\n    {\n      label: 'EN_ATS_Hiring_Signals_EU',\n      q: '(site:boards.greenhouse.io OR site:jobs.lever.co OR site:jobs.ashbyhq.com) (\"Data Engineer\" OR \"Data Platform\") (\"Databricks\" OR \"dbt\" OR \"Terraform\" OR \"Airflow\" OR \"Dagster\") (\"Remote\" OR \"France\" OR \"Europe\")',\n      language: 'en',\n      time_range: 'week',\n    },\n    {\n      label: 'EN_EU_Migration_Lakehouse_Signals',\n      q: '(\"migrating to\" OR \"migration to\" OR \"modernizing\") (\"Databricks\" OR \"Unity Catalog\" OR \"Apache Iceberg\" OR \"Microsoft Fabric\" OR \"BigQuery\") (\"data platform\" OR \"data engineering\") (\"Europe\" OR \"France\")',\n      language: 'en',\n      time_range: 'week',\n    },\n    {\n      label: 'EN_Funding_Scaling_DataTeam_EU',\n      q: '(\"Series A\" OR \"Series B\" OR \"levée de fonds\") (\"data platform\" OR \"Data Engineer\" OR \"Head of Data\") (\"Databricks\" OR \"dbt\" OR \"Snowflake\" OR \"BigQuery\" OR \"Azure\") (\"France\" OR \"Europe\")',\n      language: 'en',\n      time_range: 'week',\n    },\n  ],\n\n  // Flux RSS (Google News FR + EN sur les migrations / projets data)\n  rss_feeds: [\n    {\n      label: 'GNews_FR_Data_Lakehouse_Migration',\n      feed_url: 'https://news.google.com/rss/search?q=(Databricks+OR+BigQuery+OR+%22Microsoft+Fabric%22+OR+%22Unity+Catalog%22)+(migration+OR+%22plateforme+data%22+OR+lakehouse)+France&hl=fr&gl=FR&ceid=FR:fr',\n      language: 'fr',\n    },\n    {\n      label: 'GNews_FR_Recrutement_Levee_Data',\n      feed_url: 'https://news.google.com/rss/search?q=(%22Data+Engineer%22+OR+%22Head+of+Data%22+OR+DataOps)+(recrutement+OR+%22lev%C3%A9e+de+fonds%22+OR+transformation)+France&hl=fr&gl=FR&ceid=FR:fr',\n      language: 'fr',\n    },\n    {\n      label: 'GNews_EN_EU_Lakehouse_Modernization',\n      feed_url: 'https://news.google.com/rss/search?q=(Databricks+OR+%22Unity+Catalog%22+OR+%22Apache+Iceberg%22+OR+%22Microsoft+Fabric%22)+(migration+OR+%22data+platform%22)+(Europe+OR+France)&hl=en-GB&gl=GB&ceid=GB:en',\n      language: 'en',\n    },\n    {\n      label: 'GNews_EN_EU_dbt_Airflow_Dagster',\n      feed_url: 'https://news.google.com/rss/search?q=(dbt+OR+Dagster+OR+Airflow+OR+Terraform)+%22data+engineering%22+(Europe+OR+remote)&hl=en-US&gl=US&ceid=US:en',\n      language: 'en',\n    },\n  ],\n};\n\nreturn [{ json: config }];"
+      }
+    },
+    {
+      "id": "node-expand-missions",
+      "name": "Expand Mission Queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        -140
+      ],
+      "notes": "Déplie les requêtes SearXNG dédiées aux missions freelance publiées.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $input.first().json;\nconst queries = Array.isArray(cfg.searxng_mission_queries) ? cfg.searxng_mission_queries : [];\nreturn queries.map((item) => ({\n  json: {\n    ...item,\n    searxng_url: cfg.searxng_url,\n    date_detection: cfg.date_detection,\n  },\n}));"
+      }
+    },
+    {
+      "id": "node-searxng-missions",
+      "name": "SearXNG - Missions Publiées",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        -140
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "notes": "Appelle SearXNG interne (http://searxng:8080/search) au format JSON pour les missions publiées.",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.searxng_url }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "language",
+              "value": "={{ $json.language }}"
+            },
+            {
+              "name": "time_range",
+              "value": "={{ $json.time_range }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-extract-missions",
+      "name": "Extract SearXNG Missions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        -140
+      ],
+      "notes": "Extrait et uniformise les résultats SearXNG missions publiées (tolère les réponses vides).",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const data = item.json || {};\n  if (data.error || !Array.isArray(data.results)) {\n    continue;\n  }\n  const queryLabel = data.query || '';\n  for (const r of data.results.slice(0, 8)) {\n    if (!r || !r.url || !r.title) continue;\n    out.push({\n      json: {\n        source_channel: 'searxng_missions',\n        categorie_hint: 'Mission publiée',\n        query_label: queryLabel,\n        titre: String(r.title || '').trim(),\n        description: String(r.content || r.snippet || '').trim(),\n        source_url: String(r.url || '').trim(),\n        published_at: r.publishedDate || r.pubdate || '',\n        engine: Array.isArray(r.engines) ? r.engines.join(', ') : (r.engine || 'searxng'),\n      },\n    });\n  }\n}\n\nreturn out;"
+      }
+    },
+    {
+      "id": "node-expand-offmarket",
+      "name": "Expand Off-Market Queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        140
+      ],
+      "notes": "Déplie les requêtes SearXNG ciblant les signaux hors marché (recrutements, migrations, levées).",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $input.first().json;\nconst queries = Array.isArray(cfg.searxng_offmarket_queries) ? cfg.searxng_offmarket_queries : [];\nreturn queries.map((item) => ({\n  json: {\n    ...item,\n    searxng_url: cfg.searxng_url,\n    date_detection: cfg.date_detection,\n  },\n}));"
+      }
+    },
+    {
+      "id": "node-searxng-offmarket",
+      "name": "SearXNG - Signaux Hors Marché",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        140
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "notes": "Appelle SearXNG interne pour capter les signaux indirects (offres CDI multiples, migrations lakehouse).",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.searxng_url }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "language",
+              "value": "={{ $json.language }}"
+            },
+            {
+              "name": "time_range",
+              "value": "={{ $json.time_range }}"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-extract-offmarket",
+      "name": "Extract SearXNG Off-Market",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        140
+      ],
+      "notes": "Extrait et uniformise les résultats SearXNG hors marché.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const data = item.json || {};\n  if (data.error || !Array.isArray(data.results)) {\n    continue;\n  }\n  const queryLabel = data.query || '';\n  for (const r of data.results.slice(0, 8)) {\n    if (!r || !r.url || !r.title) continue;\n    out.push({\n      json: {\n        source_channel: 'searxng_offmarket',\n        categorie_hint: 'Hors marché',\n        query_label: queryLabel,\n        titre: String(r.title || '').trim(),\n        description: String(r.content || r.snippet || '').trim(),\n        source_url: String(r.url || '').trim(),\n        published_at: r.publishedDate || r.pubdate || '',\n        engine: Array.isArray(r.engines) ? r.engines.join(', ') : (r.engine || 'searxng'),\n      },\n    });\n  }\n}\n\nreturn out;"
+      }
+    },
+    {
+      "id": "node-expand-rss",
+      "name": "Expand RSS Feeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        400
+      ],
+      "notes": "Déplie les URLs des flux RSS Google News configurés.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $input.first().json;\nconst queries = Array.isArray(cfg.rss_feeds) ? cfg.rss_feeds : [];\nreturn queries.map((item) => ({\n  json: {\n    ...item,\n    searxng_url: cfg.searxng_url,\n    date_detection: cfg.date_detection,\n  },\n}));"
+      }
+    },
+    {
+      "id": "node-rss-read",
+      "name": "RSS - Google News Data & Cloud",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        400
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "notes": "Lit chaque flux RSS Google News. Continue même si un flux est indisponible.",
+      "parameters": {
+        "url": "={{ $json.feed_url }}"
+      }
+    },
+    {
+      "id": "node-extract-rss",
+      "name": "Extract RSS Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        400
+      ],
+      "notes": "Nettoie le HTML des descriptions RSS et uniformise vers le format d'entrée commun.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nconst out = [];\n\nfor (const item of items) {\n  const r = item.json || {};\n  if (r.error) continue;\n  const url = r.link || r.url || '';\n  const title = r.title || '';\n  if (!url || !title) continue;\n\n  const rawDesc = r.contentSnippet || r.content || r.summary || r.description || '';\n  const cleanDesc = String(rawDesc).replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').trim();\n\n  out.push({\n    json: {\n      source_channel: 'rss_news',\n      categorie_hint: 'Hors marché',\n      query_label: 'rss_google_news',\n      titre: String(title).trim(),\n      description: cleanDesc,\n      source_url: String(url).trim(),\n      published_at: r.isoDate || r.pubDate || '',\n      engine: 'rss',\n    },\n  });\n}\n\nreturn out;"
+      }
+    },
+    {
+      "id": "node-merge-sources",
+      "name": "Merge All Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1300,
+        140
+      ],
+      "notes": "Rassemble les résultats des 3 branches de collecte avant normalisation.",
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      }
+    },
+    {
+      "id": "node-webhook-external",
+      "name": "Webhook - Sources Externes (Optionnel)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "disabled": true,
+      "position": [
+        1060,
+        620
+      ],
+      "webhookId": "data-eng-opportunities-ingest",
+      "notes": "Slot modulaire désactivé par défaut. Pour brancher Apify, Tavily ou un scraper externe : activez ce nœud et connectez-le directement à Normalize & Prefilter avec des champs { titre, description, source_url, entreprise_brute, categorie_hint }.",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "data-eng-opportunities-ingest",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-read-existing",
+      "name": "Read Existing Opportunites",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        440
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleApi": {
+          "id": "REPLACE_WITH_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_ID",
+          "name": "Google Service Account (n8n-andrianarivo)"
+        }
+      },
+      "notes": "Lit les lignes déjà présentes dans l'onglet \"Opportunités\" via Service Account (dossier/sheet partagé en Éditeur avec n8n-andrianarivo@aurora-terratalk-project.iam.gserviceaccount.com) pour dédoublonner AVANT tout appel OpenRouter.",
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config & Queries').first().json.google_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Opportunités"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-normalize-prefilter",
+      "name": "Normalize & Prefilter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        140
+      ],
+      "notes": "Canonise les URLs, calcule id_opportunite (SHA-256 pur JS), dédoublonne intra-run et filtre selon la stack cible.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function sha256(ascii) {\n  function rightRotate(value, amount) {\n    return (value >>> amount) | (value << (32 - amount));\n  }\n  const mathPow = Math.pow;\n  const maxWord = mathPow(2, 32);\n  let result = '';\n  const words = [];\n  const utf8 = unescape(encodeURIComponent(String(ascii)));\n  const asciiBitLength = utf8.length * 8;\n  const hash = [];\n  const k = [];\n  let primeCounter = 0;\n  const isComposite = {};\n  for (let candidate = 2; primeCounter < 64; candidate++) {\n    if (!isComposite[candidate]) {\n      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;\n      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;\n      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;\n    }\n  }\n  let padded = utf8 + '\\x80';\n  while ((padded.length % 64) - 56) padded += '\\x00';\n  for (let i = 0; i < padded.length; i++) {\n    const j = padded.charCodeAt(i);\n    if (j >> 8) return '';\n    words[i >> 2] |= j << (((3 - i) % 4) * 8);\n  }\n  words[words.length] = (asciiBitLength / maxWord) | 0;\n  words[words.length] = asciiBitLength;\n  for (let j = 0; j < words.length; ) {\n    const w = words.slice(j, (j += 16));\n    const oldHash = hash.slice(0);\n    for (let i = 0; i < 64; i++) {\n      const w15 = w[i - 15];\n      const w2 = w[i - 2];\n      const a = hash[0];\n      const e = hash[4];\n      const temp1 =\n        hash[7] +\n        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +\n        ((e & hash[5]) ^ (~e & hash[6])) +\n        k[i] +\n        (w[i] =\n          i < 16\n            ? w[i]\n            : (w[i - 16] +\n                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +\n                w[i - 7] +\n                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |\n              0);\n      const temp2 =\n        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +\n        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));\n      hash.unshift((temp1 + temp2) | 0);\n      hash.pop();\n      hash[4] = (hash[4] + temp1) | 0;\n    }\n    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;\n  }\n  for (let i = 0; i < 8; i++) {\n    for (let j = 3; j + 1; j--) {\n      const b = (hash[i] >> (j * 8)) & 255;\n      result += (b < 16 ? '0' : '') + b.toString(16);\n    }\n  }\n  return result;\n}\n\nfunction canonicalizeUrl(rawUrl) {\n  const trimmed = String(rawUrl || '').trim();\n  if (!trimmed) return '';\n  try {\n    const parsed = new URL(trimmed);\n    const dropParams = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid', 'ref', 'trk', 'mc_cid', 'mc_eid'];\n    for (const p of dropParams) {\n      parsed.searchParams.delete(p);\n    }\n    parsed.hash = '';\n    const qs = parsed.searchParams.toString();\n    let pathname = parsed.pathname.replace(/\\/+$/, '');\n    if (!pathname) pathname = '/';\n    return parsed.protocol + '//' + parsed.hostname.toLowerCase() + pathname + (qs ? '?' + qs : '');\n  } catch (e) {\n    return trimmed.split('#')[0].replace(/\\/+$/, '');\n  }\n}\n\nfunction guessCompany(title, url, description) {\n  const cleanUrl = String(url || '');\n  try {\n    const u = new URL(cleanUrl);\n    const host = u.hostname.toLowerCase();\n    const parts = u.pathname.split('/').filter(Boolean);\n\n    if (host.includes('welcometothejungle.com')) {\n      const idx = parts.indexOf('companies');\n      if (idx !== -1 && parts[idx + 1]) {\n        return parts[idx + 1].replace(/-/g, ' ').replace(/\\b\\w/g, (c) => c.toUpperCase());\n      }\n    }\n    if (host.includes('boards.greenhouse.io') || host.includes('jobs.lever.co') || host.includes('jobs.ashbyhq.com')) {\n      if (parts[0]) {\n        return parts[0].replace(/-/g, ' ').replace(/\\b\\w/g, (c) => c.toUpperCase());\n      }\n    }\n  } catch (e) {}\n\n  const titleStr = String(title || '');\n  const matchChez = titleStr.match(/\\b(?:chez|at|@)\\s+([A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÿ0-9&._-]{1,40}(?:\\s+[A-ZÀ-ÖØ-Ý][A-Za-zÀ-ÿ0-9&._-]{1,30}){0,2})/);\n  if (matchChez && matchChez[1]) {\n    return matchChez[1].trim();\n  }\n  return 'Non précisée';\n}\n\nconst cfg = $('Config & Queries').first().json;\nconst stackKeywords = Array.isArray(cfg.stack_keywords) ? cfg.stack_keywords : [];\nconst maxCandidates = Number(cfg.max_candidates_per_run) || 30;\nconst dateDetection = cfg.date_detection || new Date().toISOString().slice(0, 10);\n\nconst rawItems = $input.all();\nconst seenIds = new Set();\nconst candidates = [];\n\nconst genericDataTerms = [\n  'data engineer', 'dataops', 'analytics engineer', 'lakehouse', 'data platform',\n  'plateforme data', 'freelance', 'mission', 'contract', 'migration', 'databricks',\n  'bigquery', 'pyspark', 'terraform', 'airflow', 'dagster', 'dbt', 'unity catalog',\n  'microsoft fabric', 'synapse', 'data factory', 'iceberg', 'delta lake'\n];\n\nfor (const item of rawItems) {\n  const j = item.json || {};\n  const rawUrl = j.source_url || j.url || j.link || '';\n  const titre = String(j.titre || j.title || '').trim();\n  const description = String(j.description || j.snippet || j.content || '').trim();\n  if (!rawUrl || !titre) continue;\n\n  const canonicalUrl = canonicalizeUrl(rawUrl);\n  if (!canonicalUrl) continue;\n\n  const idOpportunite = 'opp_' + sha256(canonicalUrl).slice(0, 16);\n  if (seenIds.has(idOpportunite)) continue;\n\n  const haystack = (titre + ' ' + description + ' ' + canonicalUrl).toLowerCase();\n  const matchedStack = [];\n  for (const kw of stackKeywords) {\n    const kLower = String(kw).toLowerCase();\n    if (haystack.includes(kLower) && !matchedStack.includes(kw)) {\n      matchedStack.push(kw);\n    }\n  }\n\n  const hasDomainTerm = genericDataTerms.some((t) => haystack.includes(t));\n  if (matchedStack.length === 0 && !hasDomainTerm) {\n    continue;\n  }\n\n  seenIds.add(idOpportunite);\n  const entrepriseBrute = String(j.entreprise_brute || j.company || '').trim() || guessCompany(titre, canonicalUrl, description);\n  const rawScoreHint = matchedStack.length * 2 + (haystack.includes('freelance') || haystack.includes('contract') || haystack.includes('mission') ? 2 : 0);\n\n  candidates.push({\n    _kind: 'candidate',\n    id_opportunite: idOpportunite,\n    source_url: canonicalUrl,\n    source_channel: j.source_channel || 'external',\n    categorie_hint: j.categorie_hint || 'Mission publiée',\n    titre: titre.slice(0, 300),\n    description: description.slice(0, 1600),\n    entreprise_brute: entrepriseBrute,\n    stack_matches: matchedStack,\n    date_detection: dateDetection,\n    published_at: j.published_at || '',\n    _raw_rank: rawScoreHint,\n  });\n}\n\ncandidates.sort((a, b) => b._raw_rank - a._raw_rank);\nconst capped = candidates.slice(0, maxCandidates).map(({ _raw_rank, ...rest }) => ({ json: rest }));\n\nif (capped.length === 0) {\n  return [{ json: { _kind: 'candidate', _empty: true, total_raw: rawItems.length } }];\n}\n\nreturn capped;"
+      }
+    },
+    {
+      "id": "node-merge-dedup",
+      "name": "Merge Candidates & Existing IDs",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1820,
+        260
+      ],
+      "notes": "Combine les candidats normalisés et les IDs existants de Google Sheets.",
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      }
+    },
+    {
+      "id": "node-filter-new",
+      "name": "Filter New Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        260
+      ],
+      "notes": "Exclut les id_opportunite déjà dans Google Sheets, découpe en lots de 5 et prépare les payloads JSON Schema OpenRouter.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $('Config & Queries').first().json;\nconst batchSize = Math.max(1, Number(cfg.llm_batch_size) || 5);\nconst allItems = $input.all();\n\nconst existingIds = new Set();\nconst candidates = [];\n\nfor (const item of allItems) {\n  const j = item.json || {};\n  if (j._kind === 'candidate') {\n    if (!j._empty && j.id_opportunite) {\n      candidates.push(j);\n    }\n  } else if (j.id_opportunite) {\n    existingIds.add(String(j.id_opportunite).trim());\n  }\n}\n\nconst newCandidates = candidates.filter((c) => !existingIds.has(c.id_opportunite));\nconst skippedDuplicates = candidates.length - newCandidates.length;\n\nif (newCandidates.length === 0) {\n  return [{\n    json: {\n      _has_batches: false,\n      stats: {\n        total_candidates: candidates.length,\n        skipped_duplicates: skippedDuplicates,\n        new_candidates: 0,\n      },\n    },\n  }];\n}\n\nconst systemPrompt = [\n  'Tu es un assistant expert en veille et prospection commerciale pour un consultant freelance Senior Data Engineer (marché France & Europe / Remote, FR + EN).',\n  '',\n  'MISSION :',\n  'Analyse chaque opportunité brute fournie et retourne STRICTEMENT le JSON conforme au schéma imposé.',\n  '',\n  'STACK CIBLE PRIORITAIRE :',\n  '- Cloud & Lakehouse : Azure (Data Factory, Synapse, Microsoft Fabric, ADLS), GCP (BigQuery, Dataflow, Cloud Composer/Airflow, GCS), Databricks, Unity Catalog, Apache Spark / PySpark, Delta Lake, Apache Iceberg.',\n  '- Transformation & Orchestration : dbt, Apache Airflow, Dagster.',\n  '- IaC & DevOps : Terraform, GitLab CI, GitHub Actions, Docker, CI/CD data.',\n  '- Langages & pratiques : Python, SQL, DataOps, gouvernance des données, qualité des données, migration / modernisation de plateformes data, cadrage / architecture data.',\n  '',\n  'DISTINCTION OBLIGATOIRE \"Mission publiée\" vs \"Hors marché\" :',\n  '- \"Mission publiée\" : appel d\\'offres explicite, besoin freelance/contractor clair, renfort court ou moyen terme.',\n  '- \"Hors marché\" : signal indirect (recrutements CDI multiples ou ouverts de Data/Analytics Engineer, migration vers Databricks/GCP/Azure, adoption Unity Catalog/dbt/Terraform, refonte plateforme data, levée de fonds avec croissance data).',\n  '  Pour un signal \"Hors marché\", explique clairement DANS angle_approche_freelance pourquoi il s\\'agit d\\'une piste hors marché ET propose un angle d\\'attaque concret (ex. renfort pic de charge pendant recrutement, accélération migration lakehouse, industrialisation CI/CD/Terraform/dbt, audit ou cadrage d\\'architecture).',\n  '',\n  'CONTACTS CIBLES (1 à 3 contacts pertinents par opportunité) :',\n  '- Cible les décideurs adaptés au contexte : Head of Data, VP Data, Data Engineering Manager, Lead Data Engineer, CTO, CDO ou contact explicitement mentionné dans la source.',\n  '- Si le nom d\\'une personne est explicitement présent dans le texte source pour cette entreprise, utilise-le. SINON, écris STRICTEMENT \"À identifier / vérifier\".',\n  '- Pour chaque contact : indique role, priorite (\"Haute\" ou \"Moyenne\"), pertinence (pourquoi cette personne est clé), piste_recherche (requête ciblée entreprise + rôle ou URL source vérifiée, sans inventer d\\'email), et message_prospection (court, personnalisé, concret, dans la langue de l\\'opportunité FR ou EN, max 450 caractères).',\n  '',\n  'RÈGLES ANTI-HALLUCINATION STRICTES (IMPÉRATIF) :',\n  '1. Conserve EXACTEMENT les champs id_opportunite, source_url et date_detection fournis en entrée.',\n  '2. N\\'invente JAMAIS de nom de personne, d\\'adresse e-mail, de TJM, de durée de mission ou de technologie absente des données fournies.',\n  '3. Si le nom d\\'entreprise est absent ou incertain, écris \"Non précisée\".',\n  '4. Attribue un score_pertinence réaliste de 1 à 10 selon l\\'adéquation avec la stack cible et la maturité du besoin freelance (score >= 7 pour un fort alignement stack + besoin actionnable, <= 5 si trop générique ou hors cible).',\n].join('\\n');\n\nconst responseSchema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['opportunites'],\n  properties: {\n    opportunites: {\n      type: 'array',\n      items: {\n        type: 'object',\n        additionalProperties: false,\n        required: [\n          'id_opportunite',\n          'type_opportunite',\n          'entreprise',\n          'titre_ou_signal',\n          'stack_detectee',\n          'score_pertinence',\n          'resume_besoin',\n          'angle_approche_freelance',\n          'contacts_cibles',\n          'source_url',\n          'date_detection',\n        ],\n        properties: {\n          id_opportunite: { type: 'string' },\n          type_opportunite: { type: 'string', enum: ['Mission publiée', 'Hors marché'] },\n          entreprise: { type: 'string' },\n          titre_ou_signal: { type: 'string' },\n          stack_detectee: {\n            type: 'array',\n            items: { type: 'string' },\n          },\n          score_pertinence: { type: 'integer', minimum: 1, maximum: 10 },\n          resume_besoin: { type: 'string' },\n          angle_approche_freelance: { type: 'string' },\n          contacts_cibles: {\n            type: 'array',\n            items: {\n              type: 'object',\n              additionalProperties: false,\n              required: ['nom', 'role', 'priorite', 'pertinence', 'piste_recherche', 'message_prospection'],\n              properties: {\n                nom: { type: 'string' },\n                role: { type: 'string' },\n                priorite: { type: 'string', enum: ['Haute', 'Moyenne'] },\n                pertinence: { type: 'string' },\n                piste_recherche: { type: 'string' },\n                message_prospection: { type: 'string' },\n              },\n            },\n          },\n          source_url: { type: 'string' },\n          date_detection: { type: 'string' },\n        },\n      },\n    },\n  },\n};\n\nconst batches = [];\nfor (let i = 0; i < newCandidates.length; i += batchSize) {\n  const slice = newCandidates.slice(i, i + batchSize);\n  const compactSlice = slice.map((c) => ({\n    id_opportunite: c.id_opportunite,\n    categorie_hint: c.categorie_hint,\n    source_channel: c.source_channel,\n    entreprise_brute: c.entreprise_brute,\n    titre: c.titre,\n    description: c.description,\n    stack_matches: c.stack_matches,\n    source_url: c.source_url,\n    date_detection: c.date_detection,\n  }));\n\n  batches.push({\n    json: {\n      _has_batches: true,\n      batch_index: batches.length,\n      stats: {\n        total_candidates: candidates.length,\n        skipped_duplicates: skippedDuplicates,\n        new_candidates: newCandidates.length,\n      },\n      candidates: slice,\n      openrouter_payload: {\n        model: cfg.openrouter_model || 'google/gemini-2.5-flash',\n        temperature: 0.2,\n        max_tokens: 4500,\n        response_format: {\n          type: 'json_schema',\n          json_schema: {\n            name: 'data_engineering_opportunities',\n            strict: true,\n            schema: responseSchema,\n          },\n        },\n        messages: [\n          { role: 'system', content: systemPrompt },\n          {\n            role: 'user',\n            content: 'Analyse et qualifie ces ' + compactSlice.length + ' opportunités candidates :\\n' + JSON.stringify(compactSlice),\n          },\n        ],\n      },\n    },\n  });\n}\n\nreturn batches;"
+      }
+    },
+    {
+      "id": "node-if-new-candidates",
+      "name": "Has New Candidates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        260
+      ],
+      "notes": "Évite tout appel OpenRouter s'il n'y a aucune nouvelle opportunité.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-batches",
+              "leftValue": "={{ $json._has_batches }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-openrouter-qualify",
+      "name": "OpenRouter - Qualify & Score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2580,
+        140
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter API Key (Header Auth)"
+        }
+      },
+      "notes": "Appelle OpenRouter (/api/v1/chat/completions) avec response_format json_schema strict (modèle défaut: google/gemini-2.5-flash).",
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "http://localhost:5678"
+            },
+            {
+              "name": "X-Title",
+              "value": "n8n Data Engineering Prospecting"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.openrouter_payload) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "node-parse-validate-ai",
+      "name": "Parse & Validate AI JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2840,
+        140
+      ],
+      "notes": "Valide le JSON OpenRouter, restaure id_opportunite/source_url d'origine, applique les garde-fous anti-hallucination et filtre score >= min_score_pertinence.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function extractJsonContent(responseJson) {\n  if (!responseJson || responseJson.error) return null;\n  const content = responseJson.choices?.[0]?.message?.content;\n  if (!content) return null;\n  if (typeof content === 'object') return content;\n\n  let text = String(content).trim();\n  const fenced = text.match(/^```(?:json)?\\s*([\\s\\S]*?)\\s*```$/i);\n  if (fenced && fenced[1]) {\n    text = fenced[1].trim();\n  }\n  try {\n    return JSON.parse(text);\n  } catch (e) {\n    const firstBrace = text.indexOf('{');\n    const lastBrace = text.lastIndexOf('}');\n    if (firstBrace !== -1 && lastBrace > firstBrace) {\n      try {\n        return JSON.parse(text.slice(firstBrace, lastBrace + 1));\n      } catch (e2) {\n        return null;\n      }\n    }\n    return null;\n  }\n}\n\nconst cfg = $('Config & Queries').first().json;\nconst minScore = Number(cfg.min_score_pertinence) || 6;\nconst batchItems = $('Has New Candidates?').all();\nconst responseItems = $input.all();\n\nconst candidateMap = new Map();\nlet baseStats = { total_candidates: 0, skipped_duplicates: 0, new_candidates: 0 };\n\nfor (const b of batchItems) {\n  if (b.json?.stats) baseStats = b.json.stats;\n  for (const c of (b.json?.candidates || [])) {\n    candidateMap.set(c.id_opportunite, c);\n  }\n}\n\nconst qualified = [];\nconst seenOppIds = new Set();\nlet failedBatches = 0;\nlet rejectedByScore = 0;\n\nfor (let i = 0; i < responseItems.length; i++) {\n  const parsed = extractJsonContent(responseItems[i].json);\n  if (!parsed || !Array.isArray(parsed.opportunites)) {\n    failedBatches++;\n    continue;\n  }\n\n  for (const raw of parsed.opportunites) {\n    if (!raw || typeof raw !== 'object') continue;\n    const orig = candidateMap.get(raw.id_opportunite);\n    if (!orig) continue;\n    if (seenOppIds.has(orig.id_opportunite)) continue;\n\n    const score = Math.max(1, Math.min(10, Math.round(Number(raw.score_pertinence) || 1)));\n    if (score < minScore) {\n      rejectedByScore++;\n      continue;\n    }\n\n    const typeOpp = raw.type_opportunite === 'Hors marché' ? 'Hors marché' : 'Mission publiée';\n    const stackRaw = Array.isArray(raw.stack_detectee) ? raw.stack_detectee : (orig.stack_matches || []);\n    const stackClean = [...new Set(stackRaw.map((s) => String(s || '').trim()).filter(Boolean))];\n\n    const contactsRaw = Array.isArray(raw.contacts_cibles) ? raw.contacts_cibles : [];\n    const contactsClean = contactsRaw\n      .filter((c) => c && typeof c === 'object')\n      .map((c) => {\n        const nomTrim = String(c.nom || '').trim();\n        const safeNom = !nomTrim || /^(inconnu|unknown|n\\/a|none|null|-)$/i.test(nomTrim)\n          ? 'À identifier / vérifier'\n          : nomTrim;\n        return {\n          nom: safeNom,\n          role: String(c.role || 'Head of Data').trim(),\n          priorite: c.priorite === 'Haute' ? 'Haute' : 'Moyenne',\n          pertinence: String(c.pertinence || 'Décideur technique / data pertinent sur le périmètre.').trim(),\n          piste_recherche: String(c.piste_recherche || ('Rechercher \"' + (raw.entreprise || orig.entreprise_brute) + '\" \"' + (c.role || 'Head of Data') + '\"')).trim(),\n          message_prospection: String(c.message_prospection || '').trim(),\n        };\n      });\n\n    seenOppIds.add(orig.id_opportunite);\n    qualified.push({\n      json: {\n        _has_qualified: true,\n        id_opportunite: orig.id_opportunite,\n        type_opportunite: typeOpp,\n        entreprise: String(raw.entreprise || orig.entreprise_brute || 'Non précisée').trim() || 'Non précisée',\n        titre_ou_signal: String(raw.titre_ou_signal || orig.titre).trim(),\n        stack_detectee: stackClean,\n        score_pertinence: score,\n        resume_besoin: String(raw.resume_besoin || '').trim(),\n        angle_approche_freelance: String(raw.angle_approche_freelance || '').trim(),\n        contacts_cibles: contactsClean,\n        source_url: orig.source_url,\n        date_detection: orig.date_detection,\n        _parse_stats: {\n          ...baseStats,\n          failed_batches: failedBatches,\n          rejected_by_score: rejectedByScore,\n        },\n      },\n    });\n  }\n}\n\nif (qualified.length === 0) {\n  return [{\n    json: {\n      _has_qualified: false,\n      stats: {\n        ...baseStats,\n        failed_batches: failedBatches,\n        rejected_by_score: rejectedByScore,\n        qualified_count: 0,\n      },\n    },\n  }];\n}\n\nreturn qualified;"
+      }
+    },
+    {
+      "id": "node-if-qualified",
+      "name": "Has Qualified Opportunities?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        140
+      ],
+      "notes": "Continue vers l'enrichissement contacts et Google Sheets uniquement si au moins 1 opportunité atteint le score minimum.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-qualified",
+              "leftValue": "={{ $json._has_qualified }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-prepare-contact-search",
+      "name": "Prepare Contact Search",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3420,
+        40
+      ],
+      "notes": "Construit la requête SearXNG publique sur les décideurs data de l'entreprise (si entreprise identifiée).",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $('Config & Queries').first().json;\nconst enabled = cfg.contact_enrichment_enabled !== false;\nconst opps = $input.all();\n\nconst ignoredCompanyRe = /^(non pr[eé]cis[eé]e|inconnue|unknown|n\\/a|confidentiel|confidential|anonyme|)$/i;\n\nreturn opps.map((item) => {\n  const opp = item.json || {};\n  const company = String(opp.entreprise || '').trim();\n  const canSearch = enabled && company && !ignoredCompanyRe.test(company) && company.length >= 2;\n\n  return {\n    json: {\n      ...opp,\n      _skip_search: !canSearch,\n      contact_search_url: canSearch ? cfg.searxng_url : cfg.searxng_health_url,\n      contact_search_query: canSearch\n        ? '\"' + company + '\" (\"Head of Data\" OR \"VP Data\" OR \"Data Engineering Manager\" OR \"Lead Data Engineer\" OR \"CTO\")'\n        : '',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "node-searxng-contacts",
+      "name": "SearXNG - Contact Signals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3640,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "notes": "Mini-passe SearXNG publique pour trouver des noms/rôles vérifiés (Head of Data, VP Data, CTO...). Extensible vers Apollo/Dropcontact/Hunter.",
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.contact_search_url }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.contact_search_query }}"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "safesearch",
+              "value": "0"
+            }
+          ]
+        },
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 1000
+            }
+          },
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "node-prepare-contact-refinement",
+      "name": "Prepare Contact Refinement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3860,
+        40
+      ],
+      "notes": "Agrège toujours exactement 1 item contenant toutes les opportunités + le payload OpenRouter si des snippets publics ont été trouvés.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $('Config & Queries').first().json;\nconst prepItems = $('Prepare Contact Search').all();\nconst searchItems = $input.all();\n\nconst allOpportunities = [];\nconst refinementInputs = [];\n\nfor (let i = 0; i < prepItems.length; i++) {\n  const opp = { ...(prepItems[i].json || {}) };\n  const skipSearch = Boolean(opp._skip_search);\n  delete opp._skip_search;\n  delete opp.contact_search_url;\n  delete opp.contact_search_query;\n  delete opp._has_qualified;\n  delete opp._parse_stats;\n\n  allOpportunities.push(opp);\n\n  if (skipSearch) continue;\n  const searchJson = searchItems[i]?.json || {};\n  if (searchJson.error || !Array.isArray(searchJson.results) || searchJson.results.length === 0) {\n    continue;\n  }\n\n  const snippets = searchJson.results\n    .slice(0, 5)\n    .filter((r) => r && r.url && r.title)\n    .map((r) => ({\n      title: String(r.title || '').trim(),\n      url: String(r.url || '').trim(),\n      content: String(r.content || r.snippet || '').trim().slice(0, 400),\n    }));\n\n  if (snippets.length > 0) {\n    refinementInputs.push({\n      id_opportunite: opp.id_opportunite,\n      entreprise: opp.entreprise,\n      titre_ou_signal: opp.titre_ou_signal,\n      contacts_initiaux: opp.contacts_cibles || [],\n      snippets_publics: snippets,\n    });\n  }\n}\n\nif (refinementInputs.length === 0) {\n  return [{\n    json: {\n      _has_refinement: false,\n      all_opportunities: allOpportunities,\n      items_with_snippets_count: 0,\n      openrouter_payload: null,\n    },\n  }];\n}\n\nconst contactSchema = {\n  type: 'object',\n  additionalProperties: false,\n  required: ['enrichissements'],\n  properties: {\n    enrichissements: {\n      type: 'array',\n      items: {\n        type: 'object',\n        additionalProperties: false,\n        required: ['id_opportunite', 'contacts_cibles'],\n        properties: {\n          id_opportunite: { type: 'string' },\n          contacts_cibles: {\n            type: 'array',\n            items: {\n              type: 'object',\n              additionalProperties: false,\n              required: ['nom', 'role', 'priorite', 'pertinence', 'piste_recherche', 'message_prospection'],\n              properties: {\n                nom: { type: 'string' },\n                role: { type: 'string' },\n                priorite: { type: 'string', enum: ['Haute', 'Moyenne'] },\n                pertinence: { type: 'string' },\n                piste_recherche: { type: 'string' },\n                message_prospection: { type: 'string' },\n              },\n            },\n          },\n        },\n      },\n    },\n  },\n};\n\nconst systemPrompt = [\n  'Tu es un assistant d\\'enrichissement de contacts B2B ultra-rigoureux.',\n  'Pour chaque opportunité et ses snippets publics SearXNG :',\n  '- Vérifie si un nom complet + rôle pertinent (Head of Data, VP Data, Data Engineering Manager, Lead Data Engineer, CTO, CDO) apparaissent EXPLICITEMENT dans les snippets pour CETTE entreprise précise.',\n  '- Si OUI : renseigne \"nom\" avec le nom exact trouvé et mets l\\'URL du snippet public dans \"piste_recherche\".',\n  '- Si NON ou en cas de doute (homonyme, autre entreprise) : conserve OBLIGATOIREMENT \"À identifier / vérifier\" comme \"nom\" et propose une piste de recherche concrète (requête entreprise + rôle).',\n  '- N\\'invente JAMAIS d\\'e-mail ni de nom absent des snippets.',\n  '- Conserve des messages de prospection courts, concrets et adaptés au contexte.',\n].join('\\n');\n\nreturn [{\n  json: {\n    _has_refinement: true,\n    all_opportunities: allOpportunities,\n    items_with_snippets_count: refinementInputs.length,\n    openrouter_payload: {\n      model: cfg.openrouter_contact_model || cfg.openrouter_model || 'google/gemini-2.5-flash',\n      temperature: 0.1,\n      max_tokens: 3500,\n      response_format: {\n        type: 'json_schema',\n        json_schema: {\n          name: 'contact_enrichment_results',\n          strict: true,\n          schema: contactSchema,\n        },\n      },\n      messages: [\n        { role: 'system', content: systemPrompt },\n        {\n          role: 'user',\n          content: 'Enrichis prudemment les contacts pour ces opportunités :\\n' + JSON.stringify(refinementInputs),\n        },\n      ],\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "node-if-contact-snippets",
+      "name": "Has Contact Snippets?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4080,
+        40
+      ],
+      "notes": "Évite un second appel OpenRouter s'il n'y a aucun snippet entreprise à analyser.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-refinement",
+              "leftValue": "={{ $json._has_refinement }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-openrouter-refine-contacts",
+      "name": "OpenRouter - Refine Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4280,
+        -80
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_OPENROUTER_CREDENTIAL_ID",
+          "name": "OpenRouter API Key (Header Auth)"
+        }
+      },
+      "notes": "Croise les snippets publics avec les contacts initiaux sans jamais inventer de nom ni d'email.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "HTTP-Referer",
+              "value": "http://localhost:5678"
+            },
+            {
+              "name": "X-Title",
+              "value": "n8n Data Engineering Contact Refinement"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.openrouter_payload) }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "node-apply-refined-contacts",
+      "name": "Apply Refined Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4480,
+        40
+      ],
+      "notes": "Applique les contacts affinés s'ils existent, sinon conserve les contacts qualifiés initiaux.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function extractJsonContent(responseJson) {\n  if (!responseJson || responseJson.error) return null;\n  const content = responseJson.choices?.[0]?.message?.content;\n  if (!content) return null;\n  if (typeof content === 'object') return content;\n  let text = String(content).trim();\n  const fenced = text.match(/^```(?:json)?\\s*([\\s\\S]*?)\\s*```$/i);\n  if (fenced && fenced[1]) text = fenced[1].trim();\n  try {\n    return JSON.parse(text);\n  } catch (e) {\n    return null;\n  }\n}\n\nconst prepNode = $('Prepare Contact Refinement').first().json;\nconst opportunities = Array.isArray(prepNode.all_opportunities) ? prepNode.all_opportunities : [];\nconst currentInput = $input.first()?.json || {};\n\nconst refinedById = new Map();\nif (currentInput.choices) {\n  const parsed = extractJsonContent(currentInput);\n  if (parsed && Array.isArray(parsed.enrichissements)) {\n    for (const entry of parsed.enrichissements) {\n      if (entry && entry.id_opportunite && Array.isArray(entry.contacts_cibles) && entry.contacts_cibles.length > 0) {\n        refinedById.set(entry.id_opportunite, entry.contacts_cibles);\n      }\n    }\n  }\n}\n\nreturn opportunities.map((opp) => {\n  const updatedContacts = refinedById.get(opp.id_opportunite) || opp.contacts_cibles || [];\n  const safeContacts = updatedContacts\n    .filter((c) => c && typeof c === 'object')\n    .map((c) => {\n      const nomTrim = String(c.nom || '').trim();\n      return {\n        nom: !nomTrim || /^(inconnu|unknown|n\\/a|none|null|-)$/i.test(nomTrim) ? 'À identifier / vérifier' : nomTrim,\n        role: String(c.role || 'Head of Data').trim(),\n        priorite: c.priorite === 'Haute' ? 'Haute' : 'Moyenne',\n        pertinence: String(c.pertinence || '').trim(),\n        piste_recherche: String(c.piste_recherche || '').trim(),\n        message_prospection: String(c.message_prospection || '').trim(),\n      };\n    });\n\n  return {\n    json: {\n      ...opp,\n      contacts_cibles: safeContacts,\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "node-format-opportunites",
+      "name": "Format Opportunites Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4720,
+        -60
+      ],
+      "notes": "Formate les 13 colonnes exactes de l'onglet Opportunités avec statut initial \"À prospecter\".",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  const o = item.json || {};\n  const stackStr = Array.isArray(o.stack_detectee) ? o.stack_detectee.join(', ') : String(o.stack_detectee || '');\n  const contacts = Array.isArray(o.contacts_cibles) ? o.contacts_cibles : [];\n\n  return {\n    json: {\n      id_opportunite: o.id_opportunite,\n      date_detection: o.date_detection,\n      statut: 'À prospecter',\n      type_opportunite: o.type_opportunite,\n      score_pertinence: o.score_pertinence,\n      entreprise: o.entreprise,\n      titre_ou_signal: o.titre_ou_signal,\n      stack_detectee: stackStr,\n      resume_besoin: o.resume_besoin,\n      angle_approche_freelance: o.angle_approche_freelance,\n      nb_contacts: contacts.length,\n      source_url: o.source_url,\n      notes_suivi: '',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "node-append-opportunites",
+      "name": "Append Opportunites (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4960,
+        -60
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "REPLACE_WITH_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_ID",
+          "name": "Google Service Account (n8n-andrianarivo)"
+        }
+      },
+      "notes": "Ajoute les nouvelles opportunités dans l'onglet \"Opportunités\" sans écraser les lignes existantes.",
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config & Queries').first().json.google_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Opportunités"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-flatten-contacts",
+      "name": "Flatten Contacts Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4720,
+        220
+      ],
+      "notes": "Met à plat les contacts (1 ligne/contact), génère id_contact (SHA-256) et dédoublonne intra-run.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function sha256(ascii) {\n  function rightRotate(value, amount) {\n    return (value >>> amount) | (value << (32 - amount));\n  }\n  const mathPow = Math.pow;\n  const maxWord = mathPow(2, 32);\n  let result = '';\n  const words = [];\n  const utf8 = unescape(encodeURIComponent(String(ascii)));\n  const asciiBitLength = utf8.length * 8;\n  const hash = [];\n  const k = [];\n  let primeCounter = 0;\n  const isComposite = {};\n  for (let candidate = 2; primeCounter < 64; candidate++) {\n    if (!isComposite[candidate]) {\n      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;\n      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;\n      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;\n    }\n  }\n  let padded = utf8 + '\\x80';\n  while ((padded.length % 64) - 56) padded += '\\x00';\n  for (let i = 0; i < padded.length; i++) {\n    const j = padded.charCodeAt(i);\n    if (j >> 8) return '';\n    words[i >> 2] |= j << (((3 - i) % 4) * 8);\n  }\n  words[words.length] = (asciiBitLength / maxWord) | 0;\n  words[words.length] = asciiBitLength;\n  for (let j = 0; j < words.length; ) {\n    const w = words.slice(j, (j += 16));\n    const oldHash = hash.slice(0);\n    for (let i = 0; i < 64; i++) {\n      const w15 = w[i - 15];\n      const w2 = w[i - 2];\n      const a = hash[0];\n      const e = hash[4];\n      const temp1 =\n        hash[7] +\n        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +\n        ((e & hash[5]) ^ (~e & hash[6])) +\n        k[i] +\n        (w[i] =\n          i < 16\n            ? w[i]\n            : (w[i - 16] +\n                (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +\n                w[i - 7] +\n                (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) |\n              0);\n      const temp2 =\n        (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +\n        ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));\n      hash.unshift((temp1 + temp2) | 0);\n      hash.pop();\n      hash[4] = (hash[4] + temp1) | 0;\n    }\n    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;\n  }\n  for (let i = 0; i < 8; i++) {\n    for (let j = 3; j + 1; j--) {\n      const b = (hash[i] >> (j * 8)) & 255;\n      result += (b < 16 ? '0' : '') + b.toString(16);\n    }\n  }\n  return result;\n}\n\nconst items = $input.all();\nconst seenContactIds = new Set();\nconst rows = [];\n\nfor (const item of items) {\n  const o = item.json || {};\n  const contacts = Array.isArray(o.contacts_cibles) ? o.contacts_cibles : [];\n  for (const c of contacts) {\n    if (!c) continue;\n    const role = String(c.role || 'Head of Data').trim();\n    const nom = String(c.nom || 'À identifier / vérifier').trim() || 'À identifier / vérifier';\n    const rawKey = (o.id_opportunite || '') + '|' + role.toLowerCase() + '|' + nom.toLowerCase();\n    const idContact = 'ctc_' + sha256(rawKey).slice(0, 16);\n\n    if (seenContactIds.has(idContact)) continue;\n    seenContactIds.add(idContact);\n\n    rows.push({\n      json: {\n        _has_contacts: true,\n        id_contact: idContact,\n        id_opportunite: o.id_opportunite,\n        entreprise: o.entreprise,\n        type_opportunite: o.type_opportunite,\n        score_pertinence: o.score_pertinence,\n        statut_contact: 'À contacter',\n        priorite: c.priorite === 'Haute' ? 'Haute' : 'Moyenne',\n        nom,\n        role,\n        pertinence: String(c.pertinence || '').trim(),\n        piste_recherche: String(c.piste_recherche || '').trim(),\n        message_prospection: String(c.message_prospection || '').trim(),\n        source_url: o.source_url,\n        date_detection: o.date_detection,\n      },\n    });\n  }\n}\n\nif (rows.length === 0) {\n  return [{ json: { _has_contacts: false } }];\n}\n\nreturn rows;"
+      }
+    },
+    {
+      "id": "node-if-contacts",
+      "name": "Has Contacts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4920,
+        220
+      ],
+      "notes": "Évite d'appeler Google Sheets si aucun contact n'est à écrire.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-contacts",
+              "leftValue": "={{ $json._has_contacts }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-strip-contact-flag",
+      "name": "Clean Contact Columns",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5100,
+        220
+      ],
+      "notes": "Retire le flag interne _has_contacts avant mapping automatique Google Sheets.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nreturn items.map((item) => {\n  const { _has_contacts, ...row } = item.json || {};\n  return { json: row };\n});"
+      }
+    },
+    {
+      "id": "node-append-contacts",
+      "name": "Append Contacts (Google Sheets)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        5300,
+        220
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "REPLACE_WITH_GOOGLE_SERVICE_ACCOUNT_CREDENTIAL_ID",
+          "name": "Google Service Account (n8n-andrianarivo)"
+        }
+      },
+      "notes": "Ajoute les contacts cibles dans l'onglet \"Contacts\" avec statut initial \"À contacter\".",
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config & Queries').first().json.google_sheet_id }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Contacts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node-build-summary",
+      "name": "Build Run Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4600,
+        920
+      ],
+      "notes": "Génère un résumé consolidé du run (opportunités ajoutées, répartition Marché vs Hors marché, contacts créés).",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const cfg = $('Config & Queries').first().json;\n\nlet opps = [];\ntry {\n  opps = $('Format Opportunites Rows').all().map((i) => i.json).filter((r) => r && r.id_opportunite);\n} catch (e) {\n  opps = [];\n}\n\nlet contactsCount = 0;\ntry {\n  const ctcs = $('Flatten Contacts Rows').all().map((i) => i.json).filter((r) => r && r._has_contacts === true);\n  contactsCount = ctcs.length;\n} catch (e) {\n  contactsCount = 0;\n}\n\nconst missionsCount = opps.filter((o) => o.type_opportunite === 'Mission publiée').length;\nconst offMarketCount = opps.filter((o) => o.type_opportunite === 'Hors marché').length;\n\nconst topLines = opps\n  .slice()\n  .sort((a, b) => (Number(b.score_pertinence) || 0) - (Number(a.score_pertinence) || 0))\n  .slice(0, 5)\n  .map((o) => '- [' + o.score_pertinence + '/10 | ' + o.type_opportunite + '] ' + o.entreprise + ' — ' + o.titre_ou_signal + ' (' + o.source_url + ')');\n\nconst summaryText = [\n  'Veille Data Engineering (' + cfg.date_detection + ') : ' + opps.length + ' nouvelle(s) opportunité(s) ajoutée(s), ' + contactsCount + ' contact(s) structuré(s).',\n  'Répartition : ' + missionsCount + ' Mission(s) publiée(s) | ' + offMarketCount + ' signal(aux) Hors marché.',\n  topLines.length > 0 ? '\\nTop opportunités :\\n' + topLines.join('\\n') : 'Aucune nouvelle opportunité qualifiée au-dessus du seuil (' + cfg.min_score_pertinence + '/10).',\n].join('\\n');\n\nreturn [{\n  json: {\n    date_detection: cfg.date_detection,\n    total_opportunities_added: opps.length,\n    missions_publiees: missionsCount,\n    signaux_hors_marche: offMarketCount,\n    total_contacts_added: contactsCount,\n    alert_webhook_url: cfg.alert_webhook_url,\n    text: summaryText,\n    content: summaryText,\n  },\n}];"
+      }
+    },
+    {
+      "id": "node-send-summary",
+      "name": "Send Daily Summary (Optionnel)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "disabled": true,
+      "position": [
+        4900,
+        920
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Désactivé par défaut. Renseignez alert_webhook_url dans Config & Queries (Slack ou Discord) puis activez ce nœud.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.alert_webhook_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text, content: $json.content }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "node-error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        4600,
+        1120
+      ],
+      "notes": "Capture les erreurs non gérées du workflow si configuré comme Error Workflow dans les settings.",
+      "parameters": {}
+    },
+    {
+      "id": "node-format-error",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        1120
+      ],
+      "notes": "Formate un message d'alerte lisible pour Slack ou Discord.",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const errData = $input.first()?.json || {};\nconst cfgUrl = 'REPLACE_WITH_SLACK_OR_DISCORD_WEBHOOK_URL';\nconst wfName = errData.workflow?.name || 'Veille & Prospection Freelance Data Engineering';\nconst nodeName = errData.execution?.lastNodeExecuted || 'Inconnu';\nconst msg = errData.execution?.error?.message || errData.message || 'Erreur inconnue';\nconst execUrl = errData.execution?.url || '';\n\nconst text = [\n  '🚨 [n8n Error] Workflow : ' + wfName,\n  'Nœud en échec : ' + nodeName,\n  'Message : ' + msg,\n  execUrl ? 'Exécution : ' + execUrl : '',\n].filter(Boolean).join('\\n');\n\nreturn [{\n  json: {\n    alert_webhook_url: cfgUrl,\n    text,\n    content: text,\n  },\n}];"
+      }
+    },
+    {
+      "id": "node-send-error-alert",
+      "name": "Send Error Alert (Optionnel)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "disabled": true,
+      "position": [
+        5100,
+        1120
+      ],
+      "onError": "continueRegularOutput",
+      "notes": "Désactivé par défaut. Renseignez votre Webhook URL dans Format Error Alert puis activez ce nœud.",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.alert_webhook_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text, content: $json.content }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger (08h00)": {
+      "main": [
+        [
+          {
+            "node": "Config & Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Trigger (Test)": {
+      "main": [
+        [
+          {
+            "node": "Config & Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config & Queries": {
+      "main": [
+        [
+          {
+            "node": "Expand Mission Queries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Expand Off-Market Queries",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Expand RSS Feeds",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Existing Opportunites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Mission Queries": {
+      "main": [
+        [
+          {
+            "node": "SearXNG - Missions Publiées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SearXNG - Missions Publiées": {
+      "main": [
+        [
+          {
+            "node": "Extract SearXNG Missions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract SearXNG Missions": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Off-Market Queries": {
+      "main": [
+        [
+          {
+            "node": "SearXNG - Signaux Hors Marché",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SearXNG - Signaux Hors Marché": {
+      "main": [
+        [
+          {
+            "node": "Extract SearXNG Off-Market",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract SearXNG Off-Market": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Expand RSS Feeds": {
+      "main": [
+        [
+          {
+            "node": "RSS - Google News Data & Cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS - Google News Data & Cloud": {
+      "main": [
+        [
+          {
+            "node": "Extract RSS Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract RSS Items": {
+      "main": [
+        [
+          {
+            "node": "Merge All Sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Sources": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Prefilter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Prefilter": {
+      "main": [
+        [
+          {
+            "node": "Merge Candidates & Existing IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Opportunites": {
+      "main": [
+        [
+          {
+            "node": "Merge Candidates & Existing IDs",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Candidates & Existing IDs": {
+      "main": [
+        [
+          {
+            "node": "Filter New Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter New Candidates": {
+      "main": [
+        [
+          {
+            "node": "Has New Candidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has New Candidates?": {
+      "main": [
+        [
+          {
+            "node": "OpenRouter - Qualify & Score",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter - Qualify & Score": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate AI JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate AI JSON": {
+      "main": [
+        [
+          {
+            "node": "Has Qualified Opportunities?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Qualified Opportunities?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Contact Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Contact Search": {
+      "main": [
+        [
+          {
+            "node": "SearXNG - Contact Signals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SearXNG - Contact Signals": {
+      "main": [
+        [
+          {
+            "node": "Prepare Contact Refinement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Contact Refinement": {
+      "main": [
+        [
+          {
+            "node": "Has Contact Snippets?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Contact Snippets?": {
+      "main": [
+        [
+          {
+            "node": "OpenRouter - Refine Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply Refined Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter - Refine Contacts": {
+      "main": [
+        [
+          {
+            "node": "Apply Refined Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Refined Contacts": {
+      "main": [
+        [
+          {
+            "node": "Format Opportunites Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Flatten Contacts Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Opportunites Rows": {
+      "main": [
+        [
+          {
+            "node": "Append Opportunites (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Opportunites (Google Sheets)": {
+      "main": [
+        [
+          {
+            "node": "Build Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten Contacts Rows": {
+      "main": [
+        [
+          {
+            "node": "Has Contacts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Contacts?": {
+      "main": [
+        [
+          {
+            "node": "Clean Contact Columns",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Clean Contact Columns": {
+      "main": [
+        [
+          {
+            "node": "Append Contacts (Google Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Run Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Summary (Optionnel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert (Optionnel)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "10000000-0000-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "data-engineering"
+    },
+    {
+      "name": "prospection"
+    },
+    {
+      "name": "freelance"
+    }
+  ]
+}
